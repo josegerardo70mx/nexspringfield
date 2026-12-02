@@ -1,0 +1,564 @@
+
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue'
+
+interface Character {
+  id: number
+  name: string
+  age: number | null
+  gender: string | null
+  occupation: string | null
+  status: string | null
+  portrait_path: string | null
+  phrases: string[]
+}
+
+const API = 'https://thesimpsonsapi.com/api/characters'
+const CDN = 'https://cdn.thesimpsonsapi.com/500'
+
+const characters = ref<Character[]>([])
+const selected = ref<Character | null>(null)
+const search = ref('')
+const loading = ref(false)
+const error = ref('')
+const page = ref(1)
+const totalPages = ref(1)
+const total = ref(0)
+
+const filteredCharacters = computed(() =>
+  characters.value.filter(character =>
+    character.name.toLowerCase().includes(
+      search.value.trim().toLowerCase()
+    )
+  )
+)
+
+async function loadCharacters() {
+  loading.value = true
+  error.value = ''
+
+  try {
+    const response = await fetch(`${API}?page=${page.value}`)
+
+    if (!response.ok) {
+      throw new Error('Connection failed')
+    }
+
+    const data = await response.json()
+
+    characters.value = data.results
+    totalPages.value = data.pages
+    total.value = data.count
+  } catch {
+    error.value = 'Unable to load characters. Please try again.'
+  } finally {
+    loading.value = false
+  }
+}
+
+function changePage(direction: number) {
+  const next = page.value + direction
+
+  if (next >= 1 && next <= totalPages.value) {
+    page.value = next
+    search.value = ''
+    loadCharacters()
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+}
+
+onMounted(loadCharacters)
+</script>
+
+<template>
+  <div class="app">
+    <header class="header">
+      <div class="brand">🍩 NexSpringfield</div>
+      <span class="version">v0.1.0</span>
+    </header>
+
+    <main>
+      <section class="hero">
+        <span class="eyebrow">THE SIMPSONS EXPLORER</span>
+        <h1>Explore Springfield.</h1>
+        <p>Meet your favorite characters and discover their stories.</p>
+
+        <input
+          v-model="search"
+          type="search"
+          placeholder="Search characters on this page..."
+          aria-label="Search characters"
+        />
+
+        <p class="counter">
+          {{ total }} characters to discover
+        </p>
+      </section>
+
+      <div v-if="loading" class="message">
+        🍩 Loading Springfield...
+      </div>
+
+      <div v-else-if="error" class="message">
+        <p>{{ error }}</p>
+        <button @click="loadCharacters">Try again</button>
+      </div>
+
+      <template v-else>
+        <div v-if="!filteredCharacters.length" class="message">
+          No characters found.
+        </div>
+
+        <section class="character-grid">
+          <button
+            v-for="character in filteredCharacters"
+            :key="character.id"
+            class="character-card"
+            @click="selected = character"
+          >
+            <div class="portrait">
+              <img
+                v-if="character.portrait_path"
+                :src="CDN + character.portrait_path"
+                :alt="character.name"
+                loading="lazy"
+              />
+              <span v-else>🍩</span>
+            </div>
+
+            <div class="card-content">
+              <span class="character-id">
+                #{{ character.id }}
+              </span>
+
+              <h2>{{ character.name }}</h2>
+
+              <p>
+                {{ character.occupation || 'Unknown occupation' }}
+              </p>
+
+              <span class="view-profile">View profile →</span>
+            </div>
+          </button>
+        </section>
+
+        <nav class="pagination" aria-label="Pagination">
+          <button
+            :disabled="page === 1"
+            @click="changePage(-1)"
+          >
+            ← Previous
+          </button>
+
+          <span>{{ page }} / {{ totalPages }}</span>
+
+          <button
+            :disabled="page === totalPages"
+            @click="changePage(1)"
+          >
+            Next →
+          </button>
+        </nav>
+      </template>
+    </main>
+
+    <div
+      v-if="selected"
+      class="modal-overlay"
+      @click.self="selected = null"
+      @keydown.esc="selected = null"
+    >
+      <section
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="selected.name"
+      >
+        <button
+          class="close"
+          aria-label="Close profile"
+          @click="selected = null"
+        >
+          ✕
+        </button>
+
+        <img
+          v-if="selected.portrait_path"
+          class="modal-portrait"
+          :src="CDN + selected.portrait_path"
+          :alt="selected.name"
+        />
+
+        <h2>{{ selected.name }}</h2>
+
+        <div class="details">
+          <p><strong>Age:</strong> {{ selected.age ?? 'Unknown' }}</p>
+          <p><strong>Gender:</strong> {{ selected.gender || 'Unknown' }}</p>
+          <p><strong>Status:</strong> {{ selected.status || 'Unknown' }}</p>
+          <p><strong>Occupation:</strong> {{ selected.occupation || 'Unknown' }}</p>
+        </div>
+
+        <h3 v-if="selected.phrases?.length">
+          Famous quotes
+        </h3>
+
+        <blockquote
+          v-for="(phrase, index) in selected.phrases"
+          :key="index"
+        >
+          “{{ phrase }}”
+        </blockquote>
+      </section>
+    </div>
+
+    <footer>
+      <p>NexSpringfield · Built with Vue & TypeScript</p>
+      <p>
+        Powered by
+        <a href="https://thesimpsonsapi.com/" target="_blank" rel="noopener noreferrer">
+          The Simpsons API
+        </a>
+      </p>
+      <p>Unofficial fan project · For educational purposes</p>
+    </footer>
+  </div>
+</template>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #eaf6fc;
+  color: #172b45;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+#app {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  display: block;
+}
+
+button, input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffda32;
+  padding: 22px 5%;
+  border-bottom: 3px solid #e8bd15;
+}
+
+.brand {
+  font-size: 25px;
+  font-weight: 900;
+}
+
+.version {
+  font-size: 12px;
+  font-weight: bold;
+  background: #172b45;
+  color: white;
+  border-radius: 20px;
+  padding: 7px 12px;
+}
+
+main {
+  max-width: 1280px;
+  margin: auto;
+  padding: 24px;
+}
+
+.hero {
+  padding: 55px 20px;
+  text-align: center;
+}
+
+.eyebrow {
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 3px;
+  color: #27648c;
+}
+
+.hero h1 {
+  font-size: clamp(36px, 6vw, 64px);
+  margin: 14px 0;
+  font-weight: 900;
+  letter-spacing: -2px;
+}
+
+.hero p {
+  color: #526a80;
+}
+
+.hero input {
+  width: 100%;
+  max-width: 500px;
+  padding: 18px 22px;
+  margin: 20px 0 5px;
+  border: 2px solid #c7deec;
+  border-radius: 14px;
+  background: white;
+  color: #172b45;
+  outline-color: #379ed0;
+}
+
+.counter {
+  font-size: 13px;
+}
+
+.character-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 24px;
+}
+
+.character-card {
+  text-align: left;
+  background: white;
+  color: #172b45;
+  border: 1px solid #d5e5ee;
+  border-radius: 20px;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 5px 15px #172b450b;
+  transition: transform .25s, box-shadow .25s;
+}
+
+.character-card:hover {
+  transform: translateY(-7px);
+  box-shadow: 0 12px 25px #172b4520;
+}
+
+.portrait {
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, #fff7ce, #d8f0ff);
+  padding: 18px;
+}
+
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.card-content {
+  padding: 20px;
+}
+
+.character-id {
+  font-size: 12px;
+  color: #526a80;
+}
+
+.card-content h2 {
+  font-size: 20px;
+  margin: 8px 0;
+  font-weight: bold;
+}
+
+.card-content p {
+  font-size: 14px;
+  color: #526a80;
+  min-height: 40px;
+}
+
+.view-profile {
+  display: block;
+  background: #ffda32;
+  padding: 12px;
+  border-radius: 9px;
+  text-align: center;
+  font-weight: bold;
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  margin: 40px 0;
+}
+
+.pagination button,
+.message button {
+  background: #172b45;
+  color: white;
+  border: none;
+  padding: 12px 20px;
+  border-radius: 10px;
+}
+
+button:disabled {
+  opacity: .35;
+  cursor: not-allowed;
+}
+
+.message {
+  text-align: center;
+  padding: 60px 10px;
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: #101d30bb;
+  backdrop-filter: blur(5px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  z-index: 100;
+}
+
+.modal {
+  position: relative;
+  background: white;
+  border-radius: 24px;
+  padding: 30px;
+  width: 100%;
+  max-width: 550px;
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.close {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  border: none;
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  background: #ffda32;
+  color: #172b45;
+}
+
+.modal-portrait {
+  display: block;
+  width: 100%;
+  height: 220px;
+  object-fit: contain;
+}
+
+.modal h2 {
+  text-align: center;
+  font-size: 28px;
+}
+
+.details {
+  background: #eaf6fc;
+  border-radius: 12px;
+  padding: 14px 20px;
+  margin: 20px 0;
+}
+
+blockquote {
+  background: #fff9df;
+  border-left: 4px solid #ffda32;
+  padding: 14px;
+  margin: 10px 0;
+  border-radius: 5px;
+}
+
+footer {
+  background: #172b45;
+  color: #c3d6e8;
+  text-align: center;
+  padding: 30px 15px;
+  font-size: 13px;
+}
+
+footer a {
+  color: #ffda32;
+}
+
+@media (max-width: 500px) {
+  main {
+    padding: 15px;
+  }
+
+  .brand {
+    font-size: 19px;
+  }
+
+  .hero {
+    padding: 35px 5px;
+  }
+
+  .character-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .portrait {
+    height: 160px;
+  }
+
+  .card-content {
+    padding: 12px;
+  }
+
+  .card-content h2 {
+    font-size: 16px;
+  }
+
+  .pagination button {
+    padding: 10px;
+  }
+}
+</style>
+
+<style>
+body {
+  font-weight: 400;
+}
+
+.character-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  height: 100%;
+}
+
+.portrait {
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.card-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+}
+
+.view-profile {
+  margin-top: auto;
+}
+
+.details p {
+  margin: 8px 0;
+}
+
+.modal {
+  line-height: 1.6;
+}
+</style>
